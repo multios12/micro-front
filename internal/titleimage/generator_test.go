@@ -153,3 +153,20 @@ func TestGenerateSVG_TitleIsCenteredHorizontally(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateSVG_StyledTitleWithExplicitBreak(t *testing.T) {
+	svg, err := GenerateSVG(GenerateInput{Title: `**太字** *斜体*|[ブランド色]{color=brand}\|末尾`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`font-weight="700">太字</tspan>`,
+		`font-style="italic">斜体</tspan></text><text `,
+		`fill="#d97706">ブランド色</tspan>`,
+		`>|末尾</tspan>`,
+	} {
+		if !strings.Contains(svg, want) {
+			t.Errorf("SVG is missing %q", want)
+		}
+	}
+}

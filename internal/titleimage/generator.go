@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"micro-front/internal/titlemarkup"
 	"strings"
 	"unicode"
 )
@@ -205,14 +206,64 @@ func renderCategory(category string, layout categoryLayout) string {
 	return fmt.Sprintf(`<text x="%d" y="%d" font-family="%s" font-size="60" font-weight="700" text-anchor="start" dominant-baseline="middle" fill="%s" opacity="%s">%s</text>`, layout.X, layout.Y, layout.FontFamily, layout.Fill, layout.Opacity, html.EscapeString(category))
 }
 
+type titleGlyph struct {
+	rune  rune
+	style titlemarkup.Style
+}
+
 func renderTitle(title string, layout titleLayout) string {
-	lines, fontSize := fitTitle(title, scaledTitleUnits(layout.MaxUnits))
+	var glyphs []titleGlyph
+	hasBold := false
+	for _, segment := range titlemarkup.Parse(title) {
+		if segment.Break {
+			glyphs = append(glyphs, titleGlyph{rune: '\n'})
+			continue
+		}
+		hasBold = hasBold || segment.Style.Bold
+		for _, r := range segment.Text {
+			glyphs = append(glyphs, titleGlyph{rune: r, style: segment.Style})
+		}
+	}
+	lines, fontSize := fitTitle(glyphs, scaledTitleUnits(layout.MaxUnits))
 	lineHeight := scaledTitleSize(layout.LineHeight)
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf(`<g font-family="%s" font-weight="700" font-size="%d" text-anchor="%s" fill="%s">`, layout.FontFamily, fontSize, layout.Anchor, layout.Fill))
 	startY := layout.Y - ((len(lines) - 1) * lineHeight / 2)
 	for i, line := range lines {
-		b.WriteString(fmt.Sprintf(`<text x="%d" y="%d">%s</text>`, layout.X, startY+(i*lineHeight), html.EscapeString(line)))
+		fmt.Fprintf(&b, `<text x="%d" y="%d">`, layout.X, startY+(i*lineHeight))
+		for start := 0; start < len(line); {
+			style := line[start].style
+			end := start + 1
+			for end < len(line) && line[end].style == style {
+				end++
+			}
+			styled := hasBold || style.Italic || style.Color != ""
+			if styled {
+				b.WriteString("<tspan")
+				if style.Bold {
+					b.WriteString(` font-weight="700"`)
+				} else if hasBold {
+					b.WriteString(` font-weight="400"`)
+				}
+				if style.Italic {
+					b.WriteString(` font-style="italic"`)
+				}
+				if style.Color != "" {
+					fmt.Fprintf(&b, ` fill="%s"`, style.Color)
+				}
+				b.WriteByte('>')
+			}
+			var run strings.Builder
+			for _, glyph := range line[start:end] {
+				run.WriteRune(glyph.rune)
+			}
+			b.WriteString(html.EscapeString(run.String()))
+			if styled {
+				b.WriteString("</tspan>")
+			}
+			start = end
+		}
+		b.WriteString("</text>")
 	}
 	b.WriteString(`</g>`)
 	return b.String()
@@ -230,18 +281,22 @@ func scaledTitleUnits(units int) int {
 	return scaled
 }
 
-func fitTitle(title string, maxUnits int) ([]string, int) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		title = "Untitled"
-	}
-	if len([]rune(title)) > longTitleRuneThreshold {
-		units := titleUnitsForFontSize(maxUnits, longTitleFontSize)
-		lines := wrapRunes(title, units, 3)
-		if strings.Join(lines, "") != strings.Join(wrapRunes(title, units, 99), "") {
-			lines = ellipsizeLines(lines, units)
+func fitTitle(glyphs []titleGlyph, maxUnits int) ([][]titleGlyph, int) {
+	glyphs = trimTitle(glyphs)
+	if len(glyphs) == 0 {
+		for _, r := range "Untitled" {
+			glyphs = append(glyphs, titleGlyph{rune: r})
 		}
-		return lines, longTitleFontSize
+	}
+	count := 0
+	for _, glyph := range glyphs {
+		if glyph.rune != '\n' {
+			count++
+		}
+	}
+	if count > longTitleRuneThreshold {
+		units := titleUnitsForFontSize(maxUnits, longTitleFontSize)
+		return limitTitleLines(wrapTitle(glyphs, units), units), longTitleFontSize
 	}
 	steps := []struct {
 		size  int
@@ -253,13 +308,13 @@ func fitTitle(title string, maxUnits int) ([]string, int) {
 		{scaledTitleSize(38), maxUnits + scaledTitleUnits(12)},
 	}
 	for _, step := range steps {
-		lines := wrapRunes(title, step.units, 3)
-		if len(lines) <= 3 && strings.Join(lines, "") == strings.Join(wrapRunes(title, step.units, 99), "") {
+		lines := wrapTitle(glyphs, step.units)
+		if len(lines) <= 3 {
 			return lines, step.size
 		}
 	}
-	minUnits := maxUnits + scaledTitleUnits(12)
-	return ellipsizeLines(wrapRunes(title, minUnits, 3), minUnits), scaledTitleSize(38)
+	last := steps[len(steps)-1]
+	return limitTitleLines(wrapTitle(glyphs, last.units), last.units), last.size
 }
 
 func titleUnitsForFontSize(maxUnits, fontSize int) int {
@@ -271,41 +326,58 @@ func titleUnitsForFontSize(maxUnits, fontSize int) int {
 	return units
 }
 
-func wrapRunes(text string, maxUnits, maxLines int) []string {
-	var lines []string
-	var line []rune
-	lineUnits := 0
-	for _, r := range []rune(text) {
-		units := runeUnits(r)
-		if unicode.IsSpace(r) {
-			units = 1
-		}
-		if len(line) > 0 && lineUnits+units > maxUnits {
-			lines = append(lines, strings.TrimSpace(string(line)))
-			if len(lines) == maxLines {
-				return lines
-			}
-			line = line[:0]
-			lineUnits = 0
-		}
-		line = append(line, r)
-		lineUnits += units
+func trimTitle(line []titleGlyph) []titleGlyph {
+	for len(line) > 0 && unicode.IsSpace(line[0].rune) {
+		line = line[1:]
 	}
-	if len(line) > 0 && len(lines) < maxLines {
-		lines = append(lines, strings.TrimSpace(string(line)))
+	for len(line) > 0 && unicode.IsSpace(line[len(line)-1].rune) {
+		line = line[:len(line)-1]
 	}
-	return lines
+	return line
 }
 
-func ellipsizeLines(lines []string, maxUnits int) []string {
-	if len(lines) == 0 {
-		return []string{"..."}
+func wrapTitle(glyphs []titleGlyph, maxUnits int) [][]titleGlyph {
+	var lines [][]titleGlyph
+	start, lineUnits := 0, 0
+	for i, glyph := range glyphs {
+		if glyph.rune == '\n' {
+			lines = append(lines, trimTitle(glyphs[start:i]))
+			start, lineUnits = i+1, 0
+			continue
+		}
+		units := titleGlyphUnits(glyph.rune)
+		if i > start && lineUnits+units > maxUnits {
+			lines = append(lines, trimTitle(glyphs[start:i]))
+			start, lineUnits = i, 0
+		}
+		lineUnits += units
 	}
-	last := []rune(strings.TrimSpace(lines[len(lines)-1]))
-	for displayUnits(string(last))+3 > maxUnits && len(last) > 0 {
+	return append(lines, trimTitle(glyphs[start:]))
+}
+
+func titleGlyphUnits(r rune) int {
+	if unicode.IsSpace(r) {
+		return 1
+	}
+	return runeUnits(r)
+}
+
+func limitTitleLines(lines [][]titleGlyph, maxUnits int) [][]titleGlyph {
+	if len(lines) <= 3 {
+		return lines
+	}
+	lines = lines[:3]
+	last := lines[2]
+	units := 0
+	for _, glyph := range last {
+		units += titleGlyphUnits(glyph.rune)
+	}
+	for len(last) > 0 && units+3 > maxUnits {
+		units -= titleGlyphUnits(last[len(last)-1].rune)
 		last = last[:len(last)-1]
 	}
-	lines[len(lines)-1] = strings.TrimSpace(string(last)) + "..."
+	last = trimTitle(last)
+	lines[2] = append(last[:len(last):len(last)], titleGlyph{rune: '.'}, titleGlyph{rune: '.'}, titleGlyph{rune: '.'})
 	return lines
 }
 

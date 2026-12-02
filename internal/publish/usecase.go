@@ -23,6 +23,7 @@ import (
 
 	"micro-front/internal/store"
 	"micro-front/internal/titleimage"
+	"micro-front/internal/titlemarkup"
 	"micro-front/pkg/markdown"
 )
 
@@ -30,7 +31,10 @@ import (
 var templateFS embed.FS
 
 var templateFuncs = template.FuncMap{
-	"dateOnly": formatDateOnly,
+	"brandColor": func() string { return titlemarkup.BrandColor },
+	"dateOnly":   formatDateOnly,
+	"titleHTML":  titlemarkup.HTML,
+	"titlePlain": titlemarkup.Plain,
 }
 
 var layoutTemplate = mustParseTemplate("layout", "templates/styles.tmpl", "templates/layout.tmpl")
@@ -340,12 +344,12 @@ func (uc Usecase) renderBlogDetail(ctx context.Context, id int64) error {
 	if blog.Category != "" {
 		breadcrumbItems = append(breadcrumbItems, PageBreadcrumb{Label: blog.Category, URL: "./category/" + categorySlug(blog.Category) + "/index.html"})
 	}
-	breadcrumbItems = append(breadcrumbItems, PageBreadcrumb{Label: blog.Title})
+	breadcrumbItems = append(breadcrumbItems, PageBreadcrumb{Label: titlemarkup.Plain(blog.Title)})
 	body, err := renderBlogDocument(BlogDetailPageData{Breadcrumbs: breadcrumbItems, Title: blog.Title, Meta: template.HTML(blogMetaHTML(pageFile, blog)), PublishedAt: blog.PublishedAt, TitleImageURL: titleImageURL(pageFile, blog.ID), Content: template.HTML(publicMarkdownHTML(pageFile, blog.ID, blog.Content))})
 	if err != nil {
 		return err
 	}
-	page, err := uc.renderPageAt(ctx, settings, blog.Title, pageFile, body)
+	page, err := uc.renderPageAt(ctx, settings, titlemarkup.Plain(blog.Title), pageFile, body)
 	if err != nil {
 		return err
 	}

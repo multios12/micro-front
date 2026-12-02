@@ -775,7 +775,13 @@
           class:admin-input-error={Boolean(validationFields.title)}
           type="text"
           bind:value={title}
+          aria-describedby="blog-title-markup"
         />
+        <p id="blog-title-markup" class="text-sm">
+          <code>**太字**</code>、<code>*斜体*</code>、<code>[文字色]&#123;color=red&#125;</code>、
+          <code>[ブランド色]&#123;color=brand&#125;</code>、
+          <code>|</code>（画像のみ改行）、<code>&#92;|</code>（縦棒）
+        </p>
         {#if validationFields.title}
           <p class="admin-error-message">{validationFields.title}</p>
         {/if}

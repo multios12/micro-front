@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"micro-front/internal/store"
+	"micro-front/internal/textcolor"
 	"micro-front/internal/titleimage"
 	"micro-front/internal/titlemarkup"
 	"micro-front/pkg/markdown"
@@ -31,7 +32,7 @@ import (
 var templateFS embed.FS
 
 var templateFuncs = template.FuncMap{
-	"brandColor": func() string { return titlemarkup.BrandColor },
+	"brandColor": func() string { return textcolor.Brand },
 	"dateOnly":   formatDateOnly,
 	"titleHTML":  titlemarkup.HTML,
 	"titlePlain": titlemarkup.Plain,

@@ -32,13 +32,14 @@ var templates = []Template{
 }
 
 type titleLayout struct {
-	X          int
-	Y          int
-	LineHeight int
-	Anchor     string
-	Fill       string
-	FontFamily string
-	MaxUnits   int
+	X               int
+	Y               int
+	LineHeight      int
+	LineHeightRatio float64
+	Anchor          string
+	Fill            string
+	FontFamily      string
+	MaxUnits        int
 }
 
 type categoryLayout struct {
@@ -140,7 +141,7 @@ func renderBook(title, category string) string {
 <g font-family="Georgia, 'Times New Roman', serif" fill="#2f2720">
 <path d="M84 76c10-6 21-6 31 0v44c-10-6-21-6-31 0zM119 76c10-6 21-6 31 0v44c-10-6-21-6-31 0z" fill="#2f2720" opacity="0.86"/>
 </g>`
-	return wrapSVG(body + renderCategory(category, categoryLayout{X: 170, Y: 98, Fill: "#2f2720", Opacity: "0.82", FontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", MaxUnits: 28}) + renderTitle(title, titleLayout{X: svgWidth / 2, Y: 330, LineHeight: 78, Anchor: "middle", Fill: "#2f2720", FontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", MaxUnits: 46}))
+	return wrapSVG(body + renderCategory(category, categoryLayout{X: 170, Y: 98, Fill: "#2f2720", Opacity: "0.82", FontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", MaxUnits: 28}) + renderTitle(title, titleLayout{X: svgWidth / 2, Y: 330, LineHeightRatio: 1.18, Anchor: "middle", Fill: "#2f2720", FontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif", MaxUnits: 46}))
 }
 
 func renderBookStackImage() string {
@@ -226,6 +227,9 @@ func renderTitle(title string, layout titleLayout) string {
 	}
 	lines, fontSize := fitTitle(glyphs, scaledTitleUnits(layout.MaxUnits))
 	lineHeight := scaledTitleSize(layout.LineHeight)
+	if layout.LineHeightRatio > 0 {
+		lineHeight = int(float64(fontSize)*layout.LineHeightRatio + 0.5)
+	}
 	var b strings.Builder
 	b.WriteString(fmt.Sprintf(`<g font-family="%s" font-weight="700" font-size="%d" text-anchor="%s" fill="%s">`, layout.FontFamily, fontSize, layout.Anchor, layout.Fill))
 	startY := layout.Y - ((len(lines) - 1) * lineHeight / 2)

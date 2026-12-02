@@ -5,6 +5,8 @@ import (
 	"html"
 	"regexp"
 	"strings"
+
+	"micro-front/internal/textcolor"
 )
 
 var (
@@ -16,6 +18,7 @@ var (
 	imagePattern          = regexp.MustCompile(`!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)`)
 	imageSizePattern      = regexp.MustCompile(`^(\d+%?)(?:x(\d+))?$`)
 	linkPattern           = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)`)
+	inlineColorPattern    = regexp.MustCompile(`<[^>]*>|\[([^\[\]<>]+)\]\{color=(` + textcolor.ValuePattern + `)\}`)
 	strongPattern         = regexp.MustCompile(`\*\*([^*]+)\*\*`)
 	underlinePattern      = regexp.MustCompile(`__([^_]+)__`)
 	strikePattern         = regexp.MustCompile(`~~([^~]+)~~`)
@@ -33,7 +36,7 @@ type parser struct {
 // Markdown の一部記法を HTML に変換する。
 // 対応する主な記法は、見出し、番号付き/箇条書きリスト、ネストしたリスト、
 // コードブロック、引用、水平線、テーブル、段落、太字、斜体、下線、
-// 取り消し線、リンク、インラインコード、画像。
+// 取り消し線、文字色、リンク、インラインコード、画像。
 func ToHTML(input string) string {
 	input = strings.ReplaceAll(input, "\r\n", "\n")
 	input = strings.ReplaceAll(input, "\r", "\n")
@@ -324,6 +327,14 @@ func renderInline(input string) string {
 
 	escaped = imagePattern.ReplaceAllStringFunc(escaped, renderImageHTML)
 	escaped = linkPattern.ReplaceAllString(escaped, `<a href="$2">$1</a>`)
+	// Consume generated tags whole so color markup only affects visible text.
+	escaped = inlineColorPattern.ReplaceAllStringFunc(escaped, func(match string) string {
+		if match[0] == '<' {
+			return match
+		}
+		parts := inlineColorPattern.FindStringSubmatch(match)
+		return `<span style="color:` + textcolor.Resolve(parts[2]) + `">` + parts[1] + `</span>`
+	})
 	escaped = strongPattern.ReplaceAllString(escaped, `<strong>$1</strong>`)
 	escaped = underlinePattern.ReplaceAllString(escaped, `<u>$1</u>`)
 	escaped = strikePattern.ReplaceAllString(escaped, `<del>$1</del>`)

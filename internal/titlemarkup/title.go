@@ -3,11 +3,10 @@ package titlemarkup
 import (
 	"html"
 	"html/template"
+	"micro-front/internal/textcolor"
 	"regexp"
 	"strings"
 )
-
-const BrandColor = "#d97706"
 
 type Style struct {
 	Bold   bool
@@ -21,7 +20,7 @@ type Segment struct {
 	Break bool
 }
 
-var decoration = regexp.MustCompile(`\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\[\]]+)\]\{color=([a-zA-Z]+|#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?)\}`)
+var decoration = regexp.MustCompile(`\*\*([^*]+)\*\*|\*([^*]+)\*|\[([^\[\]]+)\]\{color=(` + textcolor.ValuePattern + `)\}`)
 var separator = regexp.MustCompile(`\\\||\|`)
 
 func Parse(source string) []Segment {
@@ -49,10 +48,7 @@ func Parse(source string) []Segment {
 		case match[4] >= 0:
 			appendText(source[match[4]:match[5]], Style{Italic: true})
 		default:
-			color := source[match[8]:match[9]]
-			if strings.EqualFold(color, "brand") {
-				color = BrandColor
-			}
+			color := textcolor.Resolve(source[match[8]:match[9]])
 			appendText(source[match[6]:match[7]], Style{Color: color})
 		}
 		offset = match[1]

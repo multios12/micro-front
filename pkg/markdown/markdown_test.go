@@ -179,3 +179,16 @@ func TestToHTML_SupportsObsidianStyleImageSize(t *testing.T) {
 		t.Fatalf("unexpected html\nexpected:\n%s\n\ngot:\n%s", expected, got)
 	}
 }
+
+func TestToHTML_InlineColor(t *testing.T) {
+	input := "[**赤**]{color=red} [ブランド]{color=brand} [青]{color=#00f} [不正]{color=red;display:none} [<b>]{color=blue}\n\n" +
+		"`[例]{color=red}` [リンク](https://example.com/[path]{color=red})\n\n" +
+		"```\n[コード]{color=red}\n```"
+	want := `<p><span style="color:red"><strong>赤</strong></span> <span style="color:#d97706">ブランド</span> <span style="color:#00f">青</span> [不正]{color=red;display:none} <span style="color:blue">&lt;b&gt;</span></p>
+<p><code>[例]{color=red}</code> <a href="https://example.com/[path]{color=red}">リンク</a></p>
+<pre><code>[コード]{color=red}
+</code></pre>`
+	if got := ToHTML(input); got != want {
+		t.Errorf("ToHTML() = %q, want %q", got, want)
+	}
+}

@@ -170,3 +170,29 @@ func TestGenerateSVG_StyledTitleWithExplicitBreak(t *testing.T) {
 		}
 	}
 }
+
+func TestGenerateSVG_BookTitleLineSpacingFollowsFontSize(t *testing.T) {
+	for _, tc := range []struct {
+		title string
+		lines []string
+	}{
+		{
+			title: "読書|日記|三月",
+			lines: []string{`y="231">読書</text>`, `y="330">日記</text>`, `y="429">三月</text>`},
+		},
+		{
+			title: "あいうえおかきくけこ|さしすせそたちつてと|なにぬねのはひふへほ",
+			lines: []string{`y="273">あいうえおかきくけこ</text>`, `y="330">さしすせそたちつてと</text>`, `y="387">なにぬねのはひふへほ</text>`},
+		},
+	} {
+		svg, err := GenerateSVG(GenerateInput{Title: tc.title, Template: TemplateBook})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range tc.lines {
+			if !strings.Contains(svg, line) {
+				t.Errorf("Book SVG is missing %q", line)
+			}
+		}
+	}
+}
